@@ -1,0 +1,7 @@
+# dsh-session-delete —— 会话删除与回收站
+#
+# 一个 Host 插件：注册 /dsh-session-delete 本地 API，
+# 并通过 client.js 在会话行和侧栏底部挂载删除 / 回收站入口。
+- insert:
+    - id: dsh-session-delete
+      name: dsh-session-delete
