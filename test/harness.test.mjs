@@ -453,6 +453,11 @@ test('HTTP API: list, trash, restore, delete, purge, trust fence, running reject
       assert.equal(added.cwd, CWD)
       assert.equal(added.parentSessionId, 'p-1')
       assert.equal(added.origin, 'subagent')
+      assert.deepEqual(added.projections, {
+        kind: 'cached',
+        asOfSeq: 0,
+        values: { title: '用户标题' },
+      })
       await fs.stat(s1.dir)
       assert.ok(state.unarchived.includes('s-1'))
 
