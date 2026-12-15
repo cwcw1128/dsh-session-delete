@@ -9,7 +9,7 @@ DeepSeek Harness（DSH）会话删除插件：在会话行提供删除按钮，�
 
 > 删除只处理 DSH 保存的会话记录，不会删除工作目录里的任何文件。
 
-> 源码仓库：<https://gitee.com/cheng-wei-cw/dsh-session-delete>
+> 源码仓库：<https://github.com/cwcw1128/dsh-session-delete>
 
 ## 功能
 
@@ -31,7 +31,7 @@ DeepSeek Harness（DSH）会话删除插件：在会话行提供删除按钮，�
 克隆本仓库后，把插件目录（绝对路径）加入 DSH profile：
 
 ```powershell
-git clone https://gitee.com/cheng-wei-cw/dsh-session-delete.git
+git clone https://github.com/cwcw1128/dsh-session-delete.git
 dsh plugin --profile desktop add <插件目录的绝对路径>\dsh-session-delete
 ```
 

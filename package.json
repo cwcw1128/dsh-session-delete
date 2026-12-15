@@ -5,11 +5,11 @@
   "author": "cwcw1128",
   "repository": {
     "type": "git",
-    "url": "https://gitee.com/cheng-wei-cw/dsh-session-delete.git"
+    "url": "https://github.com/cwcw1128/dsh-session-delete.git"
   },
-  "homepage": "https://gitee.com/cheng-wei-cw/dsh-session-delete#readme",
+  "homepage": "https://github.com/cwcw1128/dsh-session-delete#readme",
   "bugs": {
-    "url": "https://gitee.com/cheng-wei-cw/dsh-session-delete/issues"
+    "url": "https://github.com/cwcw1128/dsh-session-delete/issues"
   },
   "type": "module",
   "main": "index.js",
