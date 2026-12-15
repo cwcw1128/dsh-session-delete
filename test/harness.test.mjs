@@ -369,6 +369,10 @@ test('HTTP API: list, trash, restore, delete, purge, trust fence, running reject
       archived: new Set(['s-4']),
       blank: new Set(['s-5']),
     })
+    const cacheDir = path.join(home.home, 'storages', 'session_projcache', 'sessions')
+    await fs.mkdir(cacheDir, { recursive: true })
+    await fs.writeFile(path.join(cacheDir, 's-3.json'), '{"stale":true}', 'utf8')
+    await fs.writeFile(path.join(cacheDir, 's-4.json'), '{"stale":true}', 'utf8')
     const api = await startApi(ctx, store)
 
     try {
@@ -472,6 +476,7 @@ test('HTTP API: list, trash, restore, delete, purge, trust fence, running reject
       assert.equal(res.data.ok, true)
       assert.ok(res.data.bytes > 0)
       await assert.rejects(fs.stat(s3.dir), { code: 'ENOENT' })
+      await assert.rejects(fs.stat(path.join(cacheDir, 's-3.json')), { code: 'ENOENT' })
       assert.equal(state.removed.at(-1), 's-3')
       assert.ok(state.archived.includes('s-3'))
       assert.equal(state.unarchived.includes('s-3'), false)
@@ -510,6 +515,7 @@ test('HTTP API: list, trash, restore, delete, purge, trust fence, running reject
       assert.ok(res.data.purged.length >= 1)
       res = await api.post({ action: 'list' })
       assert.deepEqual(res.data.entries, [])
+      await assert.rejects(fs.stat(path.join(cacheDir, 's-4.json')), { code: 'ENOENT' })
     } finally {
       await api.close()
     }
