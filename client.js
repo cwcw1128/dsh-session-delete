@@ -787,25 +787,6 @@ window.__ModuleLoader__.load({
       }
     }
 
-    async function refreshSessionList() {
-      try {
-        const sessions = getService('sessions')
-        if (!sessions) return
-        for (const method of ['refresh', 'reload']) {
-          if (typeof sessions[method] === 'function') {
-            try {
-              await sessions[method]()
-            } catch {
-              // the api-session events still keep the list in sync
-            }
-            break
-          }
-        }
-      } catch {
-        // best effort
-      }
-    }
-
     async function waitForSessionRowGone(sessionId, timeoutMs = 2000) {
       const startedAt = Date.now()
       while (Date.now() - startedAt < timeoutMs) {
@@ -813,6 +794,39 @@ window.__ModuleLoader__.load({
         await new Promise((resolve) => setTimeout(resolve, 40))
       }
       return !isSessionRowPresent(sessionId)
+    }
+
+    async function waitForSessionRowAdded(sessionId, timeoutMs = 800) {
+      const startedAt = Date.now()
+      while (Date.now() - startedAt < timeoutMs) {
+        if (isSessionRowPresent(sessionId)) return true
+        await new Promise((resolve) => setTimeout(resolve, 40))
+      }
+      return isSessionRowPresent(sessionId)
+    }
+
+    // A trashed session can still be live in the host process (its agent stays
+    // open so it can be restored in place). The host list therefore includes it
+    // again after a page reload; hide rows that belong to a trash entry.
+    async function hideRowsForTrashedSessions() {
+      try {
+        const data = await callApi('list')
+        const entries = Array.isArray(data?.entries) ? data.entries : []
+        if (entries.length === 0) return
+        const sessions = getService('sessions')
+        if (!sessions || typeof sessions.handleSessionRemoved !== 'function') return
+        for (const entry of entries) {
+          const sessionId = typeof entry?.sessionId === 'string' ? entry.sessionId : ''
+          if (!sessionId || !isSessionRowPresent(sessionId)) continue
+          try {
+            sessions.handleSessionRemoved(sessionId)
+          } catch {
+            // best effort
+          }
+        }
+      } catch {
+        // Listing is best effort; api-session events remain the primary path.
+      }
     }
 
     function isBusyStep(step) {
@@ -889,12 +903,26 @@ window.__ModuleLoader__.load({
     }
 
     async function finishRemoval(wasCurrent, sessionId) {
-      await refreshSessionList()
+      // The host emits api-session/removed. Do not refresh the whole list here:
+      // session.list still contains a live Session even after its files moved,
+      // so refreshing would immediately re-add the row we just removed.
+      let gone = await waitForSessionRowGone(sessionId, 700)
+      if (!gone) {
+        try {
+          const sessions = getService('sessions')
+          if (sessions && typeof sessions.handleSessionRemoved === 'function') {
+            sessions.handleSessionRemoved(sessionId)
+          }
+        } catch {
+          // best effort; fall through to navigation if this was the current row
+        }
+        await waitForSessionRowGone(sessionId, 700)
+      }
       if (!wasCurrent) return
       // The workspace service picks a blank row to reuse when creating a new
       // session. Let the removed row leave the client list first; the host has
       // also archived blank sessions so a stale id can never be reused.
-      await waitForSessionRowGone(sessionId)
+      await waitForSessionRowGone(sessionId, 700)
       try {
         const ui = getService('uiWorkspace')
         if (ui && typeof ui.startSession === 'function') ui.startSession()
@@ -1677,8 +1705,22 @@ window.__ModuleLoader__.load({
           confirmEmpty: false,
         })
         try {
-          await callApi('restore', { entryId: entry.entryId })
+          const result = await callApi('restore', { entryId: entry.entryId })
+          const restoredId = String(result?.sessionId || entry.sessionId || '')
           showToast(`已恢复会话“${entry.title || '未命名会话'}”`)
+          if (restoredId) {
+            const present = await waitForSessionRowAdded(restoredId, 700)
+            if (!present && result?.summary) {
+              try {
+                const sessions = getService('sessions')
+                if (sessions && typeof sessions.handleSessionAdded === 'function') {
+                  sessions.handleSessionAdded(result.summary)
+                }
+              } catch {
+                // best effort; the api-session/added event may still arrive
+              }
+            }
+          }
           await refreshPanelEntries()
         } catch (error) {
           updatePanel({ error: error?.message || '还原失败' })
@@ -1839,6 +1881,15 @@ window.__ModuleLoader__.load({
           SessionDeleteFooter,
         ),
       )
+      // Hide trashed rows after a reload while the host still keeps their agent
+      // live. Retry briefly so a late initial session-list load is covered too.
+      for (const delay of [0, 600, 1800]) {
+        try {
+          window.setTimeout(() => { void hideRowsForTrashedSessions() }, delay)
+        } catch {
+          // startup reconciliation is best effort
+        }
+      }
     }
 
     return { inject: ['slots'], apply }

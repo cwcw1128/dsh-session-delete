@@ -556,3 +556,61 @@ test('apply(ctx) registers the exact /dsh-session-delete route', async () => {
   disposers[0]()
   assert.equal(registered.length, 0)
 })
+
+test('trashed sessions are filtered out of sessionQuery.listSessions until restored', async () => {
+  const home = await makeHome()
+  try {
+    const store = createTrashStore({ dshHome: home.home })
+    const visible = await makeSession(home, 's-visible', { title: '可见会话' })
+    const hidden = await makeSession(home, 's-trashed', { title: '待删除会话' })
+    const query = {
+      async listSessions() {
+        // Simulate DSH's live-preferred corpus: both sessions are still live in
+        // the host even though one of them already moved to the recycle bin.
+        return [{ header: visible.header }, { header: hidden.header }]
+      },
+    }
+    const ctx = {
+      get(name) {
+        if (name === 'sessionQuery') return query
+        if (name === 'workspaceRegistry') {
+          return {
+            archivedSessionIds: [],
+            async archiveSession() {},
+            async unarchiveSession() {},
+          }
+        }
+        if (name === 'agents') return { get: () => ({ status: 'idle' }) }
+        if (name === 'sessions') return { async refresh() {} }
+        return null
+      },
+      emit() {},
+    }
+
+    const moved = await store.moveToTrash('s-trashed', {
+      title: '待删除会话',
+      cwd: CWD,
+      header: hidden.header,
+    })
+    const api = await startApi(ctx, store)
+    try {
+      // Any request installs the lazy filter on the real sessionQuery service.
+      const response = await api.post({ action: 'list' })
+      assert.equal(response.status, 200)
+      assert.deepEqual(
+        (await query.listSessions()).map((record) => record.header.id),
+        ['s-visible'],
+      )
+
+      await store.restoreEntry(moved.entryId)
+      assert.deepEqual(
+        (await query.listSessions()).map((record) => record.header.id),
+        ['s-visible', 's-trashed'],
+      )
+    } finally {
+      await api.close()
+    }
+  } finally {
+    await fs.rm(home.home, { recursive: true, force: true })
+  }
+})
